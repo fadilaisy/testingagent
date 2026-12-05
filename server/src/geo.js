@@ -91,3 +91,24 @@ export function thumbLine(points, maxPoints = 48) {
   const step = (points.length - 1) / (maxPoints - 1);
   return Array.from({ length: maxPoints }, (_, i) => pick(points[Math.round(i * step)]));
 }
+
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+};
+
+// Where most of the points are: the point with the most neighbours within
+// radiusM, then the median of that neighbourhood. A plain median of every
+// point would land between two far-apart groups (say BSD and Bandung), on a
+// spot where nobody rides. Returns null when there are no points.
+export function densestCenter(points, radiusM = 25000) {
+  const pts = points.filter(([lat, lng]) => isValidLatLng(lat, lng));
+  if (!pts.length) return null;
+  let best = [];
+  for (const [lat, lng] of pts) {
+    const near = pts.filter(([la, ln]) => haversine(lat, lng, la, ln) <= radiusM);
+    if (near.length > best.length) best = near;
+  }
+  return { lat: median(best.map((p) => p[0])), lng: median(best.map((p) => p[1])) };
+}

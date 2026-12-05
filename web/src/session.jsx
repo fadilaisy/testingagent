@@ -111,14 +111,33 @@ export function useLoad(loader, deps) {
   return { ...state, reload: run, setData };
 }
 
+// The last position the browser gave us, so maps without anything to show
+// can still open where the viewer is.
+let lastPos = null;
+export function lastPosition() {
+  return lastPos;
+}
+
 // Browser geolocation as a promise.
 export function getPosition() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('Location is not available in this browser'));
     navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      (p) => resolve((lastPos = { lat: p.coords.latitude, lng: p.coords.longitude })),
       (err) => reject(new Error(err.code === 1 ? 'Location permission was denied' : 'Could not get your location')),
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     );
   });
+}
+
+// Asks for the position without nagging: skipped when the viewer has already
+// said no, so a page can call it on open. Resolves null when unavailable.
+export async function getPositionIfAllowed() {
+  try {
+    const status = await navigator.permissions?.query({ name: 'geolocation' });
+    if (status?.state === 'denied') return null;
+  } catch {
+    /* Permissions API missing (older Safari); just ask. */
+  }
+  return getPosition().catch(() => null);
 }

@@ -4,6 +4,10 @@ const TILE_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 import { createElement, useEffect, useId, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useNavigate } from 'react-router-dom';
+import { lastPosition, useSession } from '../session.jsx';
+
+// Only used before /api/meta answers: BSD City, the launch city.
+const FALLBACK_CENTER = [-6.302, 106.6528];
 
 // Markers with an `icon` (a Lucide component) render as a round badge in the
 // app's icon family; the rest are plain coloured dots. `roots` collects the
@@ -43,6 +47,10 @@ export function MapView({ geometry, markers = [], center, zoom = 12, tall = fals
   const layer = useRef(null);
   const roots = useRef([]);
   const navigate = useNavigate();
+  const { meta } = useSession() ?? {};
+  // With nothing to fit, open where the viewer is, else where the riders are.
+  const known = lastPosition() ?? meta?.defaultCenter;
+  const fallback = known ? [known.lat, known.lng] : FALLBACK_CENTER;
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
 
@@ -119,8 +127,9 @@ export function MapView({ geometry, markers = [], center, zoom = 12, tall = fals
     if (bounds.length > 1) m.fitBounds(bounds, { padding: [24, 24], maxZoom: 15, ...opts });
     else if (bounds.length === 1) m.setView(bounds[0], Math.max(zoom, 13), opts);
     else if (center) m.setView(center, zoom, opts);
-    else m.setView([-6.2, 106.82], 10, opts);
-  }, [geometry, markers, center, zoom, navigate]);
+    else m.setView(fallback, 11, opts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geometry, markers, center, zoom, navigate, fallback[0], fallback[1]]);
 
   // `summary` says in words what the map shows, for people who can't see or
   // use it. Markers without a summary are listed by title.
