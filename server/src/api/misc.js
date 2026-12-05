@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { ACTIVITY_KEYS, ACTIVITY_TYPES, CONDITION_CATEGORIES, DIFFICULTIES } from '../activities.js';
 import { HttpError, requireAdmin, requireUser } from '../auth.js';
-import { haversine, thumbLine } from '../geo.js';
+import { densestCenter, haversine, thumbLine } from '../geo.js';
 import { DEFAULT_SETTINGS, NOTIFICATION_TYPES } from '../notify.js';
 import { PLACE_CATEGORIES } from '../places.js';
 import {
@@ -37,7 +37,15 @@ export const CITIES = [
   { name: 'Surabaya', lat: -7.2575, lng: 112.7521 },
   { name: 'Denpasar / Bali', lat: -8.6705, lng: 115.2126 },
 ];
-const DEFAULT_CENTER = CITIES[0];
+// Maps open where the riders are (see ridersCenter); BSD City, the launch
+// city, is only the fallback for an empty database.
+export const FALLBACK_CENTER = CITIES[2];
+// How long the riders' center is reused before it is worked out again.
+const RIDERS_CENTER_TTL_MS = 10 * 60 * 1000;
+// Recent places people ride from: route starts, meeting points and member
+// home areas. Capped so the clustering stays cheap.
+const RIDER_POINT_LIMIT = 1000;
+const RIDER_WINDOW_DAYS = 180;
 // Routes that start this close to the viewer count as nearby on Home.
 const NEARBY_ROUTE_M = 50000;
 
@@ -53,8 +61,45 @@ export const REPORT_REASONS = {
   other: 'Other',
 };
 
+// Nearest preset city, so a center can be named ("near BSD / Tangerang Selatan").
+export function nearestCityName({ lat, lng }) {
+  let best = CITIES[0];
+  for (const c of CITIES) if (haversine(lat, lng, c.lat, c.lng) < haversine(lat, lng, best.lat, best.lng)) best = c;
+  return best.name;
+}
+
 export function miscRouter({ db, hub, config, payments, google, notifier }) {
   const router = Router();
+
+  // Where the riders are: the densest cluster of public route starts,
+  // public meeting points (last 180 days and upcoming) and member home
+  // areas. Falls back to BSD City only when there is no data at all.
+  let ridersCache = null;
+  async function ridersCenter() {
+    if (ridersCache && ridersCache.until > Date.now()) return ridersCache.center;
+    const since = new Date(Date.now() - RIDER_WINDOW_DAYS * 864e5).toISOString();
+    const rows = [
+      ...(await db
+        .prepare(
+          `SELECT start_lat AS lat, start_lng AS lng FROM routes WHERE hidden = 0 AND visibility = 'public'
+           ORDER BY created_at DESC LIMIT ${RIDER_POINT_LIMIT}`,
+        )
+        .all()),
+      ...(await db
+        .prepare(
+          `SELECT meeting_lat AS lat, meeting_lng AS lng FROM activity_plans
+           WHERE visibility = 'public' AND status != 'cancelled' AND starts_at > ? ORDER BY starts_at DESC LIMIT ${RIDER_POINT_LIMIT}`,
+        )
+        .all(since)),
+      ...(await db
+        .prepare(`SELECT lat, lng FROM users WHERE suspended = 0 AND lat IS NOT NULL AND lng IS NOT NULL ORDER BY id DESC LIMIT ${RIDER_POINT_LIMIT}`)
+        .all()),
+    ];
+    const found = densestCenter(rows.map((r) => [Number(r.lat), Number(r.lng)]));
+    const center = found ? { ...found, name: nearestCityName(found), source: 'riders' } : { ...FALLBACK_CENTER, source: 'default' };
+    ridersCache = { center, until: Date.now() + RIDERS_CENTER_TTL_MS };
+    return center;
+  }
 
   // Liveness check for the host: answers only when the database does.
   router.get('/health', async (_req, res) => {
@@ -62,7 +107,7 @@ export function miscRouter({ db, hub, config, payments, google, notifier }) {
     res.set('cache-control', 'no-store').json({ ok: true });
   });
 
-  router.get('/meta', (_req, res) => {
+  router.get('/meta', async (_req, res) => {
     res.json({
       appName: config.appName,
       demoMode: config.demoMode,
@@ -87,7 +132,7 @@ export function miscRouter({ db, hub, config, payments, google, notifier }) {
       },
       reportReasons: REPORT_REASONS,
       cities: CITIES,
-      defaultCenter: DEFAULT_CENTER,
+      defaultCenter: await ridersCenter(),
     });
   });
 
@@ -132,12 +177,14 @@ export function miscRouter({ db, hub, config, payments, google, notifier }) {
     const viewerId = req.user?.id ?? 0;
     const qLat = v.lat(req.query.lat, 'Latitude');
     const qLng = v.lng(req.query.lng, 'Longitude');
+    // The viewer's own position first (browser location), then their saved
+    // home area, then wherever the riders are.
     const center =
       qLat != null && qLng != null
-        ? { lat: qLat, lng: qLng }
+        ? { lat: qLat, lng: qLng, source: 'you' }
         : req.user?.lat != null
-          ? { lat: req.user.lat, lng: req.user.lng }
-          : DEFAULT_CENTER;
+          ? { lat: req.user.lat, lng: req.user.lng, name: req.user.location_name ?? null, source: 'home' }
+          : await ridersCenter();
     const activity = v.oneOf(req.query.activity, 'Activity', ACTIVITY_KEYS);
     const preferred = activity ? [activity] : parseJson(req.user?.activities, []);
     const matches = (type) => !preferred.length || preferred.includes(type);
@@ -163,7 +210,7 @@ export function miscRouter({ db, hub, config, payments, google, notifier }) {
     // route"): routes starting within 50 km, nearest first.
     const close = routes.filter((r) => r.distance_from_you_m <= NEARBY_ROUTE_M).sort((a, b) => a.distance_from_you_m - b.distance_from_you_m);
 
-    const events = db
+    const events = (await db
       .prepare(
         `${EVENT_SELECT} WHERE e.hidden = 0 AND c.hidden = 0 AND c.privacy = 'public' AND e.starts_at > ? AND e.starts_at < ?
          ORDER BY e.starts_at LIMIT 200`,
