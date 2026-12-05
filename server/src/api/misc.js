@@ -163,7 +163,7 @@ export function miscRouter({ db, hub, config, payments, google, notifier }) {
     // route"): routes starting within 50 km, nearest first.
     const close = routes.filter((r) => r.distance_from_you_m <= NEARBY_ROUTE_M).sort((a, b) => a.distance_from_you_m - b.distance_from_you_m);
 
-    const events = db
+    const events = (await db
       .prepare(
         `${EVENT_SELECT} WHERE e.hidden = 0 AND c.hidden = 0 AND c.privacy = 'public' AND e.starts_at > ? AND e.starts_at < ?
          ORDER BY e.starts_at LIMIT 200`,
