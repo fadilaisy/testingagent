@@ -39,6 +39,24 @@ npm run build     # build the web app into web/dist
 npm start         # serve API + built web app on port 3001
 ```
 
+## CI and deployment
+
+GitHub Actions runs **ROAMR checks** on pushes and pull requests. It installs the
+workspace dependencies with `npm ci` on Node.js 22, runs the server tests, and builds
+the React app. The tests use an isolated PGlite database and test doubles for external
+services. CI needs no production credentials.
+
+After the check appears on GitHub, create an active branch ruleset under
+**Settings → Rules → Rulesets** targeting `main`. Enable **Require a pull request
+before merging** and **Require status checks to pass**, and add **ROAMR checks**
+from GitHub Actions. Keep the bypass list empty if every change should pass CI.
+
+For AWS Lightsail, confirm the merged commit is green on `main` before running
+the manual update in [the AWS deployment guide](docs/DEPLOY-AWS.md#day-to-day).
+If the Vercel Git integration is still connected with `main` as its production
+branch, the ruleset gates production via the merge. Vercel previews can still be
+built while CI is running.
+
 ## Production
 
 ```bash
