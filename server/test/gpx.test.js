@@ -99,14 +99,22 @@ test('long rides (200k points) parse, measure and simplify quickly', () => {
     { length: 200000 },
     (_, i) => `<trkpt lat="${(-6.3 + Math.sin(i / 50) * 0.001 + i * 1e-6).toFixed(6)}" lon="${(106.65 + i * 2e-6).toFixed(6)}"><ele>${100 + (i % 40)}</ele></trkpt>`,
   ).join('');
-  const { points } = parseGpx(`<gpx><trk><trkseg>${pts}</trkseg></trk></gpx>`);
-  const started = Date.now();
+  const xml = `<gpx><trk><trkseg>${pts}</trkseg></trk></gpx>`;
+  // Reading is timed on its own with a looser budget: it is the slowest step
+  // (~1.5 s locally, about twice that on a busy CI runner) and the one a
+  // parser regression would hit. Measuring and simplifying keep the 3 s rule.
+  const readStart = performance.now();
+  const { points } = parseGpx(xml);
+  const readMs = performance.now() - readStart;
+  const started = performance.now();
   const stats = computeStats(points);
   const out = simplify(points);
+  const processMs = performance.now() - started;
   assert.equal(points.length, 200000);
   assert.ok(stats.distanceM > 40000 && stats.maxElevation === 139);
   assert.ok(out.length <= 1500);
-  assert.ok(Date.now() - started < 3000, 'took too long');
+  assert.ok(readMs < 8000, `reading took ${Math.round(readMs)} ms`);
+  assert.ok(processMs < 3000, `measuring and simplifying took ${Math.round(processMs)} ms`);
 });
 
 test('ignores 0,0 points written before the GPS had a fix', () => {
