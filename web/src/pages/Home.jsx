@@ -1,5 +1,5 @@
 import { ArrowRight, CalendarClock, LocateFixed, MapPin, Plus, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { ConditionItem } from '../components/cards.jsx';
@@ -8,7 +8,7 @@ import { ACTIVITY_STYLE, activityIcon } from '../components/icons.jsx';
 import { MapView } from '../components/MapView.jsx';
 import { ActIcon, ActivityChips, Avatar, Empty, Loaded, Skeleton } from '../components/ui.jsx';
 import { distanceAway, elevation, km, rupiah, when } from '../format.js';
-import { getPosition, useLoad, useSession } from '../session.jsx';
+import { getPosition, getPositionIfAllowed, useLoad, useSession } from '../session.jsx';
 
 // Home opens on the route finder, the first step of the core loop and the
 // part that is useful before anyone else is on ROAMR: search, a map of
@@ -166,19 +166,19 @@ function RouteFinder({ data: d, activity, setActivity, place, pos, locate, locEr
   const [q, setQ] = useState('');
   const near = d?.nearbyRoutes ?? [];
   const routes = useMemo(() => (d?.nearbyRoutes?.length ? d.nearbyRoutes : (d?.popularRoutes ?? []).slice(0, 5)), [d]);
-  const markers = useMemo(
-    () =>
-      routes.map((r) => ({
-        lat: r.start[0],
-        lng: r.start[1],
-        icon: activityIcon(r.activityType),
-        color: ACTIVITY_STYLE[r.activityType]?.color,
-        title: r.name,
-        subtitle: `${km(r.distanceM)} · ${r.difficulty}`,
-        link: `/routes/${r.id}`,
-      })),
-    [routes],
-  );
+  const markers = useMemo(() => {
+    const out = routes.map((r) => ({
+      lat: r.start[0],
+      lng: r.start[1],
+      icon: activityIcon(r.activityType),
+      color: ACTIVITY_STYLE[r.activityType]?.color,
+      title: r.name,
+      subtitle: `${km(r.distanceM)} · ${r.difficulty}`,
+      link: `/routes/${r.id}`,
+    }));
+    if (pos) out.push({ lat: pos.lat, lng: pos.lng, color: 'var(--sky)', title: 'You are here' });
+    return out;
+  }, [routes, pos]);
   const all = `/explore${qs({ activity: activity || undefined })}`;
 
   return (
@@ -290,7 +290,17 @@ export function Home() {
     }
   }
 
-  const place = pos ? 'you' : user?.locationName ?? 'Jakarta';
+  // Open on the viewer's own location when the browser allows it; until
+  // then the server centers Home on their home area or where riders are.
+  useEffect(() => {
+    let live = true;
+    getPositionIfAllowed().then((p) => live && p && setPos(p));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const place = pos ? 'you' : user?.locationName ?? state.data?.center?.name ?? 'BSD City';
   const d = state.data;
   const explore = `/explore${activity ? `?activity=${activity}` : ''}`;
 
