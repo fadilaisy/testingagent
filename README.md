@@ -39,6 +39,32 @@ npm run build     # build the web app into web/dist
 npm start         # serve API + built web app on port 3001
 ```
 
+## CI and deployment
+
+GitHub Actions runs two jobs on every pull request and on pushes to `main`:
+
+- **ROAMR checks** installs the workspace dependencies with `npm ci` on Node.js 22,
+  fails on any high or critical `npm audit` finding, runs the server tests on an
+  isolated PGlite database, and builds the React app.
+- **ROAMR tests (Postgres 17)** runs the same server tests against a throwaway
+  Postgres 17 container (`TEST_DATABASE_URL`), the database production uses.
+
+Both use test doubles for external services, so CI needs no production credentials.
+Actions are pinned to commit SHAs, and Dependabot (`.github/dependabot.yml`) proposes
+weekly updates for them and for npm packages.
+
+After the check appears on GitHub, create an active branch ruleset under
+**Settings → Rules → Rulesets** targeting `main`. Enable **Require a pull request
+before merging** and **Require status checks to pass**, and add **ROAMR checks**
+and **ROAMR tests (Postgres 17)** from GitHub Actions. Keep the bypass list empty
+if every change should pass CI.
+
+For AWS Lightsail, confirm the merged commit is green on `main` before running
+the manual update in [the AWS deployment guide](docs/DEPLOY-AWS.md#day-to-day).
+If the Vercel Git integration is still connected with `main` as its production
+branch, the ruleset gates production via the merge. Vercel previews can still be
+built while CI is running.
+
 ## Production
 
 ```bash

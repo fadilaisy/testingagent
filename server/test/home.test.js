@@ -70,7 +70,7 @@ test('home feed hides private profiles, private plans and anonymous stats', asyn
 test('home route finder lists routes within 50 km, nearest first', async () => {
   const t = await startTestApp();
   try {
-    seed(t.db);
+    await seed(t.db);
     const guest = t.client();
     // Bogor: the seeded Sentul and Puncak routes are close, Jakarta ones farther.
     const home = (await guest.get('/api/home?lat=-6.595&lng=106.8166')).body;
