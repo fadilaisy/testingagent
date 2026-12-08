@@ -74,8 +74,9 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* The design is light only; dark mode keeps the same hues on dark surfaces. */
-@media (prefers-color-scheme: dark) {
+/* Dark mode is for phones and tablets only: the desktop layout (1024px and
+   up) always uses the light theme, the same colors as the phone screenshots. */
+@media (prefers-color-scheme: dark) and (max-width: 1023px) {
   :root {
     --forest-100: #1d3428;
     --sky-100: #16303f;
@@ -297,7 +298,7 @@ a.card:active { transform: scale(0.985); }
 .pill.moderate { background: rgb(224 160 25 / 0.18); color: #8a5f00; }
 .pill.hard { background: rgb(210 67 47 / 0.12); color: #a92f1d; }
 .pill.extreme { background: rgb(210 67 47 / 0.2); color: #8c2214; }
-@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: dark) and (max-width: 1023px) {
   .pill.sky { color: #8cc8f2; }
   .pill.easy { color: #7fd9a8; }
   .pill.moderate { color: #f0c35a; }
@@ -673,6 +674,6 @@ input[type='search'] { -webkit-appearance: none; appearance: none; }
   :root { --border: #8a968f; --border-strong: #3b4741; --muted: #3b4741; --link: #0f4f82; }
   .card, .chip, .btn, .icon-btn { border-width: 2px; }
 }
-@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) and (max-width: 1023px) {
   :root { --border: #6b7a72; --border-strong: #c4cfc8; --muted: #c4cfc8; --link: #9fd0f5; }
 }
