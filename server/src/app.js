@@ -18,6 +18,7 @@ import { createGoogleAuth } from './google.js';
 import { createMidtrans } from './payments.js';
 import { createPlacesProvider } from './places.js';
 import { createHub } from './realtime.js';
+import { createLimiters, securityHeaders } from './security.js';
 import { createWeatherProvider } from './weather.js';
 
 // Builds the Express app. Providers are injectable so tests run offline.
@@ -30,11 +31,17 @@ export function createApp({ db, config = {}, weather, places, payments, google, 
     staticDir: null,
     ...config,
   };
+  // Free "premium" (no payment provider yet) is a demo convenience. Outside
+  // development it would let anyone unlock paid features, so production keeps
+  // it off unless SIMULATED_PREMIUM=1.
+  cfg.simulatedPremium ??= !cfg.production;
+  const limits = createLimiters(cfg.rateLimits, { authRateLimit: cfg.authRateLimit });
   const hub = createHub();
   const ctx = {
     db,
     hub,
     config: cfg,
+    limits,
     notifier: createNotifier({ db, hub }),
     weather: weather ?? createWeatherProvider(),
     places: places ?? createPlacesProvider({ db }),
@@ -50,11 +57,7 @@ export function createApp({ db, config = {}, weather, places, payments, google, 
   const app = express();
   app.disable('x-powered-by');
   if (cfg.trustProxy) app.set('trust proxy', cfg.trustProxy);
-  app.use((_req, res, next) => {
-    res.set('x-content-type-options', 'nosniff');
-    res.set('referrer-policy', 'same-origin');
-    next();
-  });
+  app.use(securityHeaders({ production: cfg.production }));
   app.use(express.json({ limit: '200kb' }));
   app.use(cookieParser());
   app.use(loadUser(db));
@@ -68,6 +71,12 @@ export function createApp({ db, config = {}, weather, places, payments, google, 
     if (type.startsWith('application/json') || type.startsWith('multipart/form-data')) return next();
     next(new HttpError(415, 'Unsupported content type'));
   });
+
+  // Every API request counts toward a per-user (or per-IP) budget, and
+  // state-changing ones toward a smaller one. Health checks from the host are
+  // not counted.
+  app.use('/api', (req, res, next) => (req.path === '/health' ? next() : limits.api(req, res, next)));
+  app.use('/api', limits.write);
 
   const api = express.Router();
   api.use(accountRouter(ctx));

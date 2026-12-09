@@ -46,7 +46,7 @@ npm install && npm run build
 NODE_ENV=production DATABASE_URL=postgres://roamr:password@localhost:5432/roamr npm start
 ```
 
-In production the server also serves `web/dist`. Run it behind HTTPS: session cookies are `Secure` in production. The alpha runs on one AWS Lightsail server with Postgres next to the app (`deploy/aws/`); see [docs/DEPLOY-AWS.md](docs/DEPLOY-AWS.md) for the guide and `.env.example` for a template. The earlier Vercel + Fly.io setup is in [docs/DEPLOY.md](docs/DEPLOY.md).
+In production the server also serves `web/dist`. Run it behind HTTPS: session cookies are `Secure` in production. The alpha runs on one AWS Lightsail server with Postgres next to the app (`deploy/aws/`); see [docs/DEPLOY-AWS.md](docs/DEPLOY-AWS.md) for the guide and `.env.example` for a template. The earlier Vercel + Fly.io setup is in [docs/DEPLOY.md](docs/DEPLOY.md). Rate limits, security headers, who may do what, and the RLS plan are in [docs/SECURITY.md](docs/SECURITY.md).
 
 Settings are environment variables; [`.env.example`](.env.example) lists every one the server reads. To use them locally, copy it to `.env` in the repo root and fill in what you need (empty means default or off): `npm run dev`, `npm start` and `npm run seed` load `.env` when it exists, and variables set in the shell take precedence. `.env` is git-ignored. The web app reads no environment variables.
 
@@ -65,6 +65,7 @@ Settings are environment variables; [`.env.example`](.env.example) lists every o
 | `MIDTRANS_PRODUCTION` | `0` | `1` uses the Midtrans production environment (needs the production key, not `SB-...`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | unset | All three turn on "Continue with Google". See docs/DEPLOY.md |
 | `RESEND_API_KEY`, `EMAIL_FROM` | unset | Send password-reset emails through Resend. Unset: the link is only logged |
+| `SIMULATED_PREMIUM` | on in development, off in production | `1` lets any user turn on free 30-day premium (there is no payment provider for plans yet). Off: only admins can, everyone else gets 403 |
 | `INSECURE_COOKIES` | unset | `1` allows non-Secure cookies in production (local testing only) |
 
 `GET /api/health` returns `{ "ok": true }` for host health checks.

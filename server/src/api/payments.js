@@ -6,7 +6,7 @@ import * as v from '../validate.js';
 
 // Payment endpoints for paid events. Registration itself starts at
 // POST /events/:id/register (community.js).
-export function paymentsRouter({ db, notifier, payments, eventPayments }) {
+export function paymentsRouter({ db, notifier, payments, eventPayments, limits }) {
   const router = Router();
 
   const loadEvent = async (id, viewerId) => {
@@ -28,7 +28,7 @@ export function paymentsRouter({ db, notifier, payments, eventPayments }) {
 
   // Midtrans HTTP notification. Configure in the Midtrans dashboard as
   // https://<domain>/api/payments/midtrans/notification
-  router.post('/payments/midtrans/notification', async (req, res) => {
+  router.post('/payments/midtrans/notification', limits.webhook, async (req, res) => {
     if (!payments) throw new HttpError(404, 'Not found');
     if (!payments.verifyNotification(req.body)) {
       console.error(`[payments] rejected notification with a bad signature for ${req.body?.order_id}`);
@@ -47,7 +47,7 @@ export function paymentsRouter({ db, notifier, payments, eventPayments }) {
   });
 
   // Back from Midtrans: check the status directly in case the webhook is late.
-  router.post('/events/:id/payment/refresh', requireUser, async (req, res) => {
+  router.post('/events/:id/payment/refresh', requireUser, limits.payment, async (req, res) => {
     const e = await loadEvent(v.idParam(req.params.id), req.user.id);
     const p = await eventPayments.refresh(await myPayment(e, req.user.id));
     res.json({ payment: paymentSummary(p, e) });
@@ -55,7 +55,7 @@ export function paymentsRouter({ db, notifier, payments, eventPayments }) {
 
   // Manual payments: the participant says they've paid and adds a reference
   // (bank, sender name, time) so the organizer can find the transfer.
-  router.post('/events/:id/payment/sent', requireUser, async (req, res) => {
+  router.post('/events/:id/payment/sent', requireUser, limits.payment, async (req, res) => {
     const e = await loadEvent(v.idParam(req.params.id), req.user.id);
     const p = await myPayment(e, req.user.id);
     if (p.method !== 'manual' || p.status !== 'pending') throw new HttpError(409, 'There is no pending transfer to confirm');
@@ -92,7 +92,7 @@ export function paymentsRouter({ db, notifier, payments, eventPayments }) {
 
   // Organizer confirms or rejects a manual transfer. Gateway payments are
   // only ever confirmed by Midtrans.
-  router.post('/events/:id/payments/:paymentId/:action', requireUser, async (req, res) => {
+  router.post('/events/:id/payments/:paymentId/:action', requireUser, limits.payment, async (req, res) => {
     const e = await loadEvent(v.idParam(req.params.id), req.user.id);
     if (!(await isEventAdmin(e, req.user.id))) throw new HttpError(403, 'Only community admins can confirm payments');
     const action = v.oneOf(req.params.action, 'Action', ['confirm', 'reject'], { required: true });

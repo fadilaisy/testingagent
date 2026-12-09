@@ -68,6 +68,8 @@ export function loadConfig(env = process.env) {
     // In production both stay off unless explicitly turned on.
     seed: flag('SEED', !production),
     demoMode: flag('DEMO_MODE', !production),
+    // Free 30-day premium without payment (no payment provider for plans yet).
+    simulatedPremium: flag('SIMULATED_PREMIUM', !production),
     secureCookies: production && env.INSECURE_COOKIES !== '1',
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     adminEmails: list(env.ADMIN_EMAILS).map((e) => e.toLowerCase()),

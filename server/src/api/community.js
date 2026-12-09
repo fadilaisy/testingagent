@@ -27,7 +27,7 @@ export const NOTIFICATION_RADII_KM = [5, 10, 25, 50];
 // (PRD §21: unlimited events and nearby notifications are premium).
 export const FREE_UPCOMING_EVENT_LIMIT = 2;
 
-export function communityRouter({ db, notifier, payments, eventPayments }) {
+export function communityRouter({ db, notifier, payments, eventPayments, limits }) {
   const router = Router();
 
   const loadCommunity = async (id, viewerId = 0) => {
@@ -355,7 +355,7 @@ export function communityRouter({ db, notifier, payments, eventPayments }) {
       )
       .get(
         c.id, routeId, req.user.id, v.text(b.title, 'Title', { max: 100, required: true }),
-        v.text(b.description, 'Description', { max: 3000 }), v.text(b.coverUrl, 'Cover photo URL', { max: 500 }) || null,
+        v.text(b.description, 'Description', { max: 3000 }), v.url(b.coverUrl, 'Cover photo URL'),
         v.oneOf(b.activityType, 'Activity', ACTIVITY_KEYS) ?? c.activity_type, startsAt, endsAt,
         v.text(b.meetingPoint, 'Meeting point', { max: 120, required: true }), lat, lng,
         v.int(b.maxParticipants, 'Maximum participants', { min: 2, max: 10000 }),
@@ -409,7 +409,7 @@ export function communityRouter({ db, notifier, payments, eventPayments }) {
     });
   });
 
-  router.post('/events/:id/register', requireUser, async (req, res) => {
+  router.post('/events/:id/register', requireUser, limits.payment, async (req, res) => {
     const e = await loadEvent(v.idParam(req.params.id), req.user.id);
     if (Date.parse(e.starts_at) < Date.now()) throw new HttpError(409, 'This event has already started');
     if (e.kind === 'paid') {

@@ -138,7 +138,9 @@ export function ActivityDetail() {
     if (!state.data) return [];
     const a = state.data.activity;
     const reports = (conditions.data?.reports ?? []).filter((r) => r.km != null).slice(0, 10);
-    return [...routeMarkers(a.geometry, reports), { lat: a.meeting[0], lng: a.meeting[1], icon: MapPin, color: '#c2410c', title: 'Meeting point', subtitle: a.meetingPoint }];
+    // Private activities hide the meeting point from people who aren't in them.
+    const meeting = a.meeting ? [{ lat: a.meeting[0], lng: a.meeting[1], icon: MapPin, color: '#c2410c', title: 'Meeting point', subtitle: a.meetingPoint }] : [];
+    return [...routeMarkers(a.geometry, reports), ...meeting];
   }, [state.data, conditions.data]);
 
   async function act(path, body) {
@@ -231,7 +233,8 @@ export function ActivityDetail() {
                       <Ico icon={Route} aria-hidden={undefined} aria-label="Route" /> {a.route.name}
                     </Link>
                     <div className="strong">
-                      <Ico icon={MapPin} aria-hidden={undefined} aria-label="Meeting point" /> {a.meetingPoint}
+                      <Ico icon={MapPin} aria-hidden={undefined} aria-label="Meeting point" />{' '}
+                      {a.restricted ? 'Meeting point is shared once the host lets you in' : a.meetingPoint}
                     </div>
                   </div>
                   {a.description && <p style={{ whiteSpace: 'pre-line', margin: 0 }}>{a.description}</p>}
@@ -305,8 +308,8 @@ export function ActivityDetail() {
                   geometry={a.geometry}
                   markers={markers}
                   label="Activity map"
-                  summary={`${a.route.name}, ${km(a.route.distanceM)}. Meeting point: ${a.meetingPoint}. ${markers
-                    .slice(2, -1)
+                  summary={`${a.route.name}, ${km(a.route.distanceM)}. ${a.meetingPoint ? `Meeting point: ${a.meetingPoint}. ` : ''}${markers
+                    .slice(2, a.meeting ? -1 : undefined)
                     .map((m) => [m.title, m.subtitle].filter(Boolean).join(', '))
                     .join('; ')}`}
                 />

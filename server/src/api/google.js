@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import { NO_PASSWORD, createSession, rateLimit, sessionCookieOptions } from '../auth.js';
+import { NO_PASSWORD, createSession, sessionCookieOptions } from '../auth.js';
 import { nowIso, transaction } from '../db.js';
 import { GoogleAuthError, pkcePair } from '../google.js';
 
@@ -65,9 +65,9 @@ export async function signInWithGoogle(db, config, identity, { inviteCode = null
   });
 }
 
-export function googleRouter({ db, config, google, notifier }) {
+export function googleRouter({ db, config, google, notifier, limits }) {
   const router = Router();
-  const limit = rateLimit({ windowMs: 10 * 60 * 1000, max: config.authRateLimit ?? 30 });
+  const limit = limits.auth;
   const stateCookie = {
     httpOnly: true,
     sameSite: 'lax', // must survive the top-level redirect back from Google

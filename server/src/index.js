@@ -36,6 +36,7 @@ const app = createApp({
   config: {
     production,
     demoMode,
+    simulatedPremium: settings.simulatedPremium,
     secureCookies: settings.secureCookies,
     trustProxy: settings.trustProxy,
     adminEmails: settings.adminEmails,
