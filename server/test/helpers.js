@@ -52,7 +52,8 @@ export async function startTestApp({ demoMode = true, config = {}, payments = nu
   };
   const app = createApp({
     db,
-    config: { demoMode, authRateLimit: 1000, ...config },
+    // Rate limits are off unless a test sets them (security.test.js does).
+    config: { demoMode, rateLimits: false, ...config },
     weather: fakeWeather({ rainyHoursUtc: [0, 1] }),
     places: createPlacesProvider({ db, fetchImpl: offlineFetch }),
     payments,

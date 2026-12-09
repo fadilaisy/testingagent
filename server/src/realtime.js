@@ -2,8 +2,16 @@
 // server pushes chat messages and notifications to the users they concern.
 // SSE is enough here because clients only receive; they send via plain POSTs.
 
-export function createHub() {
+import { MAX_STREAMS_PER_USER } from './security.js';
+
+export function createHub({ maxPerUser = MAX_STREAMS_PER_USER } = {}) {
   const streams = new Map(); // userId -> Set<res>
+
+  // Returns false (and opens nothing) when the user already holds the most
+  // streams allowed, so one account can't tie up the server's connections.
+  function canSubscribe(userId) {
+    return (streams.get(userId)?.size ?? 0) < maxPerUser;
+  }
 
   function subscribe(userId, res) {
     res.writeHead(200, {
@@ -36,5 +44,5 @@ export function createHub() {
     streams.clear();
   }
 
-  return { subscribe, send, closeAll };
+  return { subscribe, canSubscribe, send, closeAll };
 }

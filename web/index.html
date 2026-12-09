@@ -18,11 +18,14 @@
     <meta name="description" content="Find routes, find people, plan rides and runs together, share track conditions and finish somewhere good." />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@2.2.1/dist/maplibre-gl.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="https://unpkg.com/maplibre-gl@2.2.1/dist/maplibre-gl.js"></script>
-    <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"></script>
+    <!-- Pinned versions with Subresource Integrity: the browser refuses a file
+         whose hash changed, so a compromised CDN can't run code in the app.
+         Update the hashes together with the version. -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@2.2.1/dist/maplibre-gl.css" integrity="sha384-g0Ap4cGP18FAKniFM6i06oyjTpBYleD9hZcGyVnlsc1JFbfedDo1Oqb9qxrxVB3a" crossorigin="anonymous" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/maplibre-gl@2.2.1/dist/maplibre-gl.js" integrity="sha384-kxz8S0bdZg9QnMdJAQEmXqm0tf6dcmBJHCl9FYrZRuRSsGUm7F7x2yyCIAFIHki9" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js" integrity="sha384-9fwNQRJPT6L1x49HAfKyw8GVB2Mk5nMTugqwaVgpJbJC/JObdUDN6uqDIW6jGYpG" crossorigin="anonymous"></script>
     <title>ROAMR · Outdoor activity community</title>
   </head>
   <body>

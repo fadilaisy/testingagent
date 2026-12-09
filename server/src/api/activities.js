@@ -68,6 +68,29 @@ export function activitiesRouter({ db, hub, notifier, config }) {
           .map((p) => ({ id: p.user_id, name: p.name, requestedAt: p.joined_at }))
       : [];
     const mine = participants.find((p) => p.user_id === viewer?.id);
+    // A private activity shows its details only to the host and the people
+    // the host let in. Anyone else with the link (including someone still
+    // waiting for approval) sees enough to ask to join, but not where the
+    // group meets, the description, or who is going.
+    if (a.visibility === 'private' && !isHost && mine?.status !== 'joined' && !viewer?.is_admin) {
+      return {
+        activity: {
+          ...activitySummary(a),
+          meetingPoint: null,
+          meeting: null,
+          description: '',
+          restricted: true,
+          estDurationS: route.est_duration_s,
+          geometry: JSON.parse(route.geometry),
+          routeStart: [route.start_lat, route.start_lng],
+          routeEnd: [route.end_lat, route.end_lng],
+          isHost: false,
+          checkedInAt: null,
+        },
+        participants: [],
+        requests: [],
+      };
+    }
     return {
       activity: {
         ...activitySummary(a),

@@ -66,7 +66,7 @@ export function summarizeConditions(reports) {
   return { latest, warnings };
 }
 
-export function routesRouter({ db, hub, notifier, weather, places }) {
+export function routesRouter({ db, hub, notifier, weather, places, limits }) {
   const router = Router();
 
   const getRoute = async (id, viewer) => {
@@ -127,13 +127,13 @@ export function routesRouter({ db, hub, notifier, weather, places }) {
     res.json({ routes: rows.slice(0, limit).map(routeSummary), total: rows.length });
   });
 
-  router.post('/routes/preview', requireUser, upload.single('gpx'), (req, res) => {
+  router.post('/routes/preview', requireUser, limits.upload, upload.single('gpx'), (req, res) => {
     const { name, points } = readGpx(req);
     const stats = computeStats(points);
     res.json({ name, stats, geometry: compactPoints(simplify(points, 500)) });
   });
 
-  router.post('/routes', requireUser, upload.single('gpx'), async (req, res) => {
+  router.post('/routes', requireUser, limits.upload, upload.single('gpx'), async (req, res) => {
     const { name: gpxName, points, text: gpxText } = readGpx(req);
     const b = req.body;
     const activityType = v.oneOf(b.activityType, 'Activity', ACTIVITY_KEYS, { required: true });
@@ -226,7 +226,7 @@ export function routesRouter({ db, hub, notifier, weather, places }) {
     res.json({ ok: true });
   });
 
-  router.get('/routes/:id/weather', async (req, res) => {
+  router.get('/routes/:id/weather', limits.external, async (req, res) => {
     const r = await getRoute(v.idParam(req.params.id), req.user);
     const startsAt = v.isoDate(req.query.startsAt, 'Start time');
     try {
@@ -243,7 +243,7 @@ export function routesRouter({ db, hub, notifier, weather, places }) {
     }
   });
 
-  router.get('/routes/:id/places', async (req, res) => {
+  router.get('/routes/:id/places', limits.external, async (req, res) => {
     const r = await getRoute(v.idParam(req.params.id), req.user);
     const near = v.oneOf(req.query.near ?? 'finish', 'Near', ['start', 'finish']);
     const categories = req.query.category

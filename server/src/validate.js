@@ -78,6 +78,24 @@ export function email(value, field = 'Email') {
   return s;
 }
 
+// An optional web link (photo, cover image). Only http(s) URLs pass, so a
+// stored value can never become a javascript: or data: link in the app.
+// Returns null when empty.
+export function url(value, field, { max = 500 } = {}) {
+  const s = text(value, field, { max });
+  if (!s) return null;
+  let u;
+  try {
+    u = new URL(s);
+  } catch {
+    throw new HttpError(400, `${field} must be a web address starting with https://`, { field });
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') {
+    throw new HttpError(400, `${field} must be a web address starting with https://`, { field });
+  }
+  return u.href;
+}
+
 export function password(value) {
   const s = value == null ? '' : String(value);
   if (s.length < 8) throw new HttpError(400, 'Password must be at least 8 characters', { field: 'Password' });

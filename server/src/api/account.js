@@ -1,13 +1,14 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { ACTIVITY_KEYS, ACTIVITY_TYPES } from '../activities.js';
 import {
   HttpError,
+  NO_PASSWORD,
   consumeResetToken,
   createResetToken,
   createSession,
   destroySession,
   hashPassword,
-  rateLimit,
   requireUser,
   sessionCookieOptions,
   verifyPassword,
@@ -21,9 +22,13 @@ import * as v from '../validate.js';
 const EXPERIENCE = ['beginner', 'intermediate', 'advanced'];
 const PREMIUM_PLAN = 'community_creator';
 
-export function accountRouter({ db, config, mailer }) {
+// Compared against when the email has no account, so a wrong email takes as
+// long as a wrong password and login can't be used to find accounts.
+const DUMMY_HASH = hashPassword(crypto.randomBytes(24).toString('base64url'));
+
+export function accountRouter({ db, config, mailer, limits }) {
   const router = Router();
-  const authLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: config.authRateLimit ?? 30 });
+  const authLimit = limits.auth;
 
   async function startSession(res, userId) {
     const { token } = await createSession(db, userId);
@@ -54,10 +59,14 @@ export function accountRouter({ db, config, mailer }) {
     res.status(201).json({ user: await me(db, user) });
   });
 
-  router.post('/auth/login', authLimit, async (req, res) => {
+  router.post('/auth/login', authLimit, limits.login, async (req, res) => {
     const email = String(req.body.email ?? '').trim().toLowerCase();
+    const password = String(req.body.password ?? '').slice(0, 200);
     const user = await db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-    if (!user || !verifyPassword(String(req.body.password ?? ''), user.password_hash)) {
+    const hash = user && user.password_hash !== NO_PASSWORD ? user.password_hash : null;
+    // Always run scrypt once; only a real hash can ever succeed.
+    const ok = verifyPassword(password, hash ?? DUMMY_HASH) && hash !== null;
+    if (!user || !ok) {
       throw new HttpError(401, 'Email or password is incorrect');
     }
     if (user.suspended) throw new HttpError(403, 'This account is suspended');
@@ -75,7 +84,7 @@ export function accountRouter({ db, config, mailer }) {
   // Without one the link goes to the server log (an admin passes it on by
   // hand) and, outside production, back in the response so the flow can be
   // tried. The answer is the same whether or not the account exists.
-  router.post('/auth/forgot', authLimit, async (req, res) => {
+  router.post('/auth/forgot', limits.reset, limits.resetEmail, async (req, res) => {
     const email = String(req.body.email ?? '').trim().toLowerCase();
     const user = await db.prepare('SELECT id, name, email FROM users WHERE email = ? AND suspended = 0').get(email);
     let devResetLink;
@@ -98,7 +107,7 @@ export function accountRouter({ db, config, mailer }) {
     res.json({ ok: true, devResetLink });
   });
 
-  router.post('/auth/reset', authLimit, async (req, res) => {
+  router.post('/auth/reset', limits.reset, async (req, res) => {
     const password = v.password(req.body.password);
     const userId = await consumeResetToken(db, req.body.token);
     if (!userId) throw new HttpError(400, 'This reset link is invalid or has expired');
@@ -119,7 +128,7 @@ export function accountRouter({ db, config, mailer }) {
     const next = {
       name: b.name !== undefined ? v.text(b.name, 'Name', { max: 60, required: true }) : u.name,
       bio: b.bio !== undefined ? v.text(b.bio, 'Bio', { max: 280 }) : u.bio,
-      photo_url: b.photoUrl !== undefined ? v.text(b.photoUrl, 'Photo URL', { max: 500 }) || null : u.photo_url,
+      photo_url: b.photoUrl !== undefined ? v.url(b.photoUrl, 'Photo URL') : u.photo_url,
       location_name:
         b.locationName !== undefined ? v.text(b.locationName, 'Location', { max: 80 }) || null : u.location_name,
       // Home location is stored rounded to ~1 km; it is only used for
@@ -170,6 +179,9 @@ export function accountRouter({ db, config, mailer }) {
   // Simulated subscription: there is no payment provider in the MVP, so this
   // grants 30 days of the premium community-creator plan (PRD §21, §32).
   router.post('/me/premium', requireUser, async (req, res) => {
+    if (!config.simulatedPremium && !req.user.is_admin) {
+      throw new HttpError(403, 'Premium is not available yet. Paid plans are coming soon.');
+    }
     const start = new Date();
     const end = new Date(start.getTime() + 30 * 864e5);
     await db.prepare("UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'").run(req.user.id);
@@ -209,9 +221,11 @@ export function accountRouter({ db, config, mailer }) {
         `SELECT a.id, a.title, a.activity_type, a.starts_at, r.distance_m
          FROM activity_participants p JOIN activity_plans a ON a.id = p.activity_id JOIN routes r ON r.id = a.route_id
          WHERE p.user_id = ? AND p.checked_in_at IS NOT NULL AND a.status != 'cancelled'
+           AND (a.visibility = 'public' OR ? = p.user_id OR EXISTS (
+             SELECT 1 FROM activity_participants vp WHERE vp.activity_id = a.id AND vp.user_id = ? AND vp.status = 'joined'))
          ORDER BY a.starts_at DESC LIMIT 100`,
       )
-      .all(id))
+      .all(id, viewerId, viewerId))
       .map((a) => ({
         id: a.id,
         title: a.title,

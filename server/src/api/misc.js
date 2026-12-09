@@ -347,6 +347,7 @@ export function miscRouter({ db, hub, config, payments, google, notifier }) {
   });
 
   router.get('/stream', requireUser, (req, res) => {
+    if (!hub.canSubscribe(req.user.id)) throw new HttpError(429, 'Too many open tabs. Close one and reload.');
     hub.subscribe(req.user.id, res);
   });
 
